@@ -1,3 +1,5 @@
+<img src=".github/banner.svg" width="100%" alt="2D Wizard Runner">
+
 # 🧙‍♂️ 2D Wizard Runner
 
 A fast-paced **2D platform runner game** built using **C++ and SFML**, featuring smooth player mechanics, enemy interactions, and engaging level progression. This project demonstrates core game development concepts such as physics, collision detection, and modular object-oriented design.
