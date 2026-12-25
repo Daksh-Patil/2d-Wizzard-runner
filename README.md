@@ -2,6 +2,18 @@
 
 # 🧙‍♂️ 2D Wizard Runner
 
+### ▶ [Play it live in your browser](https://kobold-warrior.vercel.app)
+
+[![Fighting in level 1](.github/screenshot.jpg)](https://kobold-warrior.vercel.app)
+
+| Action | Keyboard and mouse | Phone |
+|---|---|---|
+| Move | A / D or arrow keys | Left / Right |
+| Jump | Space, W or Up | Jump |
+| Attack | Left / right mouse button, or J / K | Slash / Stab |
+
+The live version is the same C++ code compiled to WebAssembly. `web/shim` stands in for SFML and draws to an HTML canvas. To rebuild it: `pip install ziglang pillow`, then `sh web/build.sh`.
+
 A fast-paced **2D platform runner game** built using **C++ and SFML**, featuring smooth player mechanics, enemy interactions, and engaging level progression. This project demonstrates core game development concepts such as physics, collision detection, and modular object-oriented design.
 
 ---
