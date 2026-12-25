@@ -25,7 +25,11 @@ enum class GState { MENU, PLAYING, LEVEL_DONE, GAME_OVER, VICTORY };
 class Game {
 public:
     Game();
-    void run();
+    void run();    // desktop: load, then loop until the window closes
+    void load();   // load all assets once
+    void frame();  // one pass of the main loop
+
+    bool isPlaying() const { return state_ == GState::PLAYING; }
 
 private:
     // ── Core objects ─────────────────────────────────────────────────────────

@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Kobold Warrior: 2D platform runner</title>
+<meta name="description" content="Five levels and a boss fight. A C++ platform runner by Daksh Patil, compiled to WebAssembly.">
+<meta name="theme-color" content="#1d1016">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%231d1016'/><circle cx='16' cy='14' r='7' fill='%23ff8a2b'/><rect y='22' width='32' height='10' fill='%237a3a1c'/></svg>">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:#1d1016;color:#f6e3cf;font:16px/1.45 system-ui,sans-serif;overscroll-behavior:none}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#stage{position:relative;width:min(100vw,calc((100dvh - 84px)*16/9));aspect-ratio:16/9;background:#000}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
+#msg{position:absolute;inset:0;display:grid;place-items:center;background:#1d1016;font-size:20px;text-align:center;padding:20px}
+#msg[hidden]{display:none}
+footer{display:flex;flex-wrap:wrap;gap:6px 22px;justify-content:center;padding:0 14px;font-size:15px;text-align:center;color:#d9b99c}
+footer a{color:#ffb066}
+button{font:inherit;color:inherit;border:0;background:none}
+#full{color:#ffb066;text-decoration:underline;cursor:pointer;padding:0}
+:focus-visible{outline:3px solid #ffb066;outline-offset:3px}
+#pad{display:none}
+#pad button{width:clamp(56px,16.5vw,68px);height:clamp(56px,16.5vw,68px);border-radius:50%;background:#f6e3cf2e;border:2px solid #f6e3cf80;color:#fff;font-weight:600;font-size:15px;touch-action:none}
+#pad button.on{background:#ff8a2bcc}
+#pad div{display:flex;gap:8px}
+@media (pointer:coarse){
+  .keys{display:none}
+  #pad{display:flex;justify-content:space-between;width:100%;padding:8px 10px}
+}
+@media (pointer:coarse) and (orientation:landscape){
+  #stage{width:min(100vw,calc(100dvh*16/9))}
+  footer{display:none}
+  #pad{position:fixed;left:0;right:0;bottom:calc(34px + env(safe-area-inset-bottom));padding:0 max(18px,env(safe-area-inset-right)) 0 max(18px,env(safe-area-inset-left));pointer-events:none}
+  #pad button{pointer-events:auto}
+}
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="c" width="1280" height="720" aria-label="Kobold Warrior game"></canvas>
+  <div id="msg" role="status">Loading game</div>
+</div>
+<div id="pad" aria-label="Touch controls">
+  <div><button data-k="71">Left</button><button data-k="72">Right</button></div>
+  <div><button data-k="57">Jump</button><button data-m="0">Slash</button><button data-m="1">Stab</button></div>
+</div>
+<footer>
+  <span class="keys">Move: A D or arrows. Jump: Space. Attack: mouse buttons, or J and K.</span>
+  <button id="full">Full screen</button>
+  <a href="https://github.com/Daksh-Patil/2d-Wizzard-runner">Source code</a>
+  <span>Made in C++ by <a href="https://github.com/Daksh-Patil">Daksh Patil</a>. Desert art by <a href="https://cryptogene-3d.com/">Cryptogene</a>.</span>
+</footer>
+<script type="module">
+const $ = id => document.getElementById(id), msg = $('msg'), canvas = $('c');
+const ctx = canvas.getContext('2d', {alpha: false});
+const FONT = 'Arial, "Liberation Sans", Helvetica, sans-serif';
+const tex = [null], ids = {};
+let wasm;
+
+async function loadAssets() {
+  const buf = await (await get('assets.bin')).arrayBuffer();
+  const n = new DataView(buf).getUint32(0, true), base = 4 + n;
+  const index = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
+  await Promise.all(Object.entries(index).map(async ([name, [off, len]]) => {
+    const id = tex.push(null) - 1; ids[name] = id;
+    tex[id] = await createImageBitmap(new Blob([new Uint8Array(buf, base + off, len)], {type: 'image/webp'}));
+  }));
+}
+async function get(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(url + ' ' + r.status);
+  return r;
+}
+
+const dec = new TextDecoder();
+const str = (p, n) => dec.decode(new Uint8Array(wasm.memory.buffer, p, n));
+const rgba = (r, g, b, a) => `rgba(${r},${g},${b},${a / 255})`;
+const font = s => { ctx.font = `${s}px ${FONT}`; };
+
+const env = {
+  js_now: () => performance.now(),
+  js_tex_load: (p, n) => ids[str(p, n)] || 0,
+  js_tex_w: i => tex[i].width,
+  js_tex_h: i => tex[i].height,
+  js_sprite(i, x, y, sx, sy, ox, oy) {
+    ctx.setTransform(sx, 0, 0, sy, x, y);
+    ctx.drawImage(tex[i], -ox, -oy);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+  },
+  js_rect(x, y, w, h, r, g, b, a) { ctx.fillStyle = rgba(r, g, b, a); ctx.fillRect(x, y, w, h); },
+  js_text(p, n, x, y, s, r, g, b, a) { font(s); ctx.fillStyle = rgba(r, g, b, a); ctx.fillText(str(p, n), x, y + s); },
+  js_text_w(p, n, s) { font(s); return ctx.measureText(str(p, n)).width; },
+  js_text_h: (p, n, s) => s * .75,
+};
+
+// The C++ standard library asks for a few system calls. Only stderr output is used.
+const mem = () => new DataView(wasm.memory.buffer);
+const wasi = new Proxy({
+  fd_write(fd, iov, cnt, out) {
+    let total = 0, text = '';
+    for (let i = 0; i < cnt; i++) {
+      const p = mem().getUint32(iov + i * 8, true), n = mem().getUint32(iov + i * 8 + 4, true);
+      text += str(p, n); total += n;
+    }
+    if (text.trim()) console.warn(text.trim());
+    mem().setUint32(out, total, true);
+    return 0;
+  },
+  proc_exit(c) { throw new Error('exit ' + c); },
+  environ_sizes_get(a, b) { mem().setUint32(a, 0, true); mem().setUint32(b, 0, true); return 0; },
+  environ_get: () => 0,
+}, {get: (t, k) => t[k] || (() => 52)});
+
+const KEYS = {KeyA: 0, KeyD: 3, KeyH: 7, KeyR: 17, KeyW: 22, KeyX: 23, Space: 57, Enter: 58,
+  ArrowLeft: 71, ArrowRight: 72, ArrowUp: 73, ArrowDown: 74};
+for (let i = 0; i <= 5; i++) { KEYS['Digit' + i] = 26 + i; KEYS['Numpad' + i] = 75 + i; }
+const ATTACK = {KeyJ: 0, KeyK: 1};
+
+function input() {
+  const tapEnter = () => { wasm.web_key(58, 1); wasm.web_key(58, 0); };
+  addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest('a,button')) return;
+    if (e.code in ATTACK) wasm.web_mouse(ATTACK[e.code], 1);
+    if (!(e.code in KEYS)) return;
+    e.preventDefault();
+    if (!e.repeat) wasm.web_key(KEYS[e.code], 1);
+  });
+  addEventListener('keyup', e => {
+    if (e.code in ATTACK) wasm.web_mouse(ATTACK[e.code], 0);
+    if (e.code in KEYS) wasm.web_key(KEYS[e.code], 0);
+  });
+  canvas.addEventListener('pointerdown', e => {
+    if (!wasm.web_playing()) return tapEnter();
+    if (e.pointerType === 'mouse') wasm.web_mouse(e.button === 2 ? 1 : 0, 1);
+  });
+  addEventListener('pointerup', e => { if (e.pointerType === 'mouse') wasm.web_mouse(e.button === 2 ? 1 : 0, 0); });
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+  $('pad').addEventListener('contextmenu', e => e.preventDefault());
+  for (const b of document.querySelectorAll('#pad button')) {
+    const set = on => {
+      b.classList.toggle('on', on);
+      if (b.dataset.k) wasm.web_key(+b.dataset.k, on ? 1 : 0); else wasm.web_mouse(+b.dataset.m, on ? 1 : 0);
+    };
+    b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); set(true); });
+    for (const t of ['pointerup', 'pointercancel']) b.addEventListener(t, () => set(false));
+  }
+  const release = () => wasm.web_release_all();
+  addEventListener('blur', release);
+  document.addEventListener('visibilitychange', release);
+  $('full').addEventListener('click', e => {
+    e.currentTarget.blur();
+    document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+  });
+}
+
+try {
+  const [mod] = await Promise.all([get('game.wasm').then(r => r.arrayBuffer()), loadAssets()]);
+  wasm = (await WebAssembly.instantiate(mod, {env, wasi_snapshot_preview1: wasi})).instance.exports;
+  wasm._initialize();
+  ctx.imageSmoothingEnabled = false;
+  wasm.web_init();
+  input();
+  msg.hidden = true;
+  // The game was written for 60 frames per second, so skip extra frames on faster screens.
+  let last = 0;
+  const loop = t => {
+    requestAnimationFrame(loop);
+    if (t - last < 1000 / 60 - 2) return;
+    last = t;
+    wasm.web_frame();
+  };
+  requestAnimationFrame(loop);
+} catch (e) {
+  console.error(e);
+  msg.textContent = 'The game could not load. Check your connection and refresh the page.';
+}
+</script>
+</body>
+</html>

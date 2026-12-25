@@ -16,7 +16,7 @@ Game::Game()
 }
 
 // ── Entry point ───────────────────────────────────────────────────────────────
-void Game::run()
+void Game::load()
 {
     // ── One-time loading ──────────────────────────────────────────────────────
     bg_.load();
@@ -28,15 +28,24 @@ void Game::run()
 
     // ── Start at menu ─────────────────────────────────────────────────────────
     state_ = GState::MENU;
+}
 
-    while (window_.isOpen()) {
-        float dt = clock_.restart().asSeconds();
-        if (dt > 0.05f) dt = 0.05f; // cap at 20 fps equivalent
+// One pass of the main loop. The browser build calls this once per screen refresh.
+void Game::frame()
+{
+    float dt = clock_.restart().asSeconds();
+    if (dt > 0.05f) dt = 0.05f; // cap at 20 fps equivalent
 
-        handleEvents();
-        update(dt);
-        render();
-    }
+    handleEvents();
+    update(dt);
+    render();
+}
+
+void Game::run()
+{
+    load();
+    while (window_.isOpen())
+        frame();
 }
 
 // ── Event processing ──────────────────────────────────────────────────────────
